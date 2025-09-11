@@ -1,24 +1,31 @@
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { useWallet } from '../context/WalletContext';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useWallet } from '../hooks/useWallet';
+import { useAuth } from '../context/AuthContext';
 import { User, CheckCircle, Search, Home, Star, List, ShoppingCart, History, Settings } from 'lucide-react';
 
 const Header = () => {
-  const { accounts, connectWallet, userRole } = useWallet();
-  const isConnected = accounts.length > 0;
+  const navigate = useNavigate();
   const location = useLocation();
 
-  const truncateAddress = (address) => {
-    if (typeof address === 'string' && address.length > 10) {
-      return `${address.substring(0, 6)}...${address.substring(address.length - 4)}`;
+  // Use our new hooks to get wallet and user data
+  const { address, connectWallet } = useWallet();
+  const { user, logout } = useAuth();
+  
+  const isConnected = !!address;
+  const isLoggedIn = !!user;
+
+  const truncateAddress = (walletAddress) => {
+    if (typeof walletAddress === 'string' && walletAddress.length > 10) {
+      return `${walletAddress.substring(0, 6)}...${walletAddress.substring(walletAddress.length - 4)}`;
     }
-    return address;
+    return walletAddress;
   };
 
-  // Check different page types
-  const isVerifierPage = location.pathname.startsWith('/verifier');
-  const isOwnerDashboard = location.pathname.startsWith('/owner-dashboard');
-  const isBuyerDashboard = location.pathname.startsWith('/buyer-dashboard');
+  // Check different page types based on user's current role
+  const isVerifierPage = isLoggedIn && user.role === 'Verifier' && location.pathname.startsWith('/verifier-dashboard');
+  const isOwnerDashboard = isLoggedIn && user.role === 'Seller' && location.pathname.startsWith('/owner-dashboard');
+  const isBuyerDashboard = isLoggedIn && user.role === 'Buyer' && location.pathname.startsWith('/buyer-dashboard');
   const isGovernmentRegistry = location.pathname.startsWith('/government-registry');
 
   // Do not show header only on Government Registry pages
@@ -48,6 +55,11 @@ const Header = () => {
     }`;
   };
 
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
+
   return (
     <header className={`${headerClasses} sticky top-0 z-50`}>
       <div className="container mx-auto">
@@ -57,18 +69,19 @@ const Header = () => {
             Land Registry
           </Link>
           
-          {/* User Info (only show on owner dashboard) */}
-          {isOwnerDashboard && (
+          {/* User Info & Logout (only show on owner/buyer/verifier dashboard) */}
+          {(isOwnerDashboard || isBuyerDashboard || isVerifierPage) && (
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-full bg-blue-500 flex items-center justify-center text-white">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
-                </svg>
-              </div>
               <div className="hidden md:block">
-                <h3 className="font-medium text-gray-800">Land Owner</h3>
-                <p className="text-sm text-gray-500">Sahil Patil</p>
+                <h3 className="font-medium text-gray-800">{user?.name || user?.role}</h3>
+                <p className="text-sm text-gray-500">{truncateAddress(user?.walletAddress || user?.email)}</p>
               </div>
+              <button
+                onClick={handleLogout}
+                className="px-4 py-2 bg-red-600 text-white font-semibold rounded-lg shadow-md transition-colors hover:bg-red-700"
+              >
+                Logout
+              </button>
             </div>
           )}
 
@@ -76,33 +89,25 @@ const Header = () => {
           <nav className="flex items-center space-x-6">
             {isVerifierPage ? (
               <>
-                <Link to="/verifier-dashboard" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>
-                  Dashboard
-                </Link>
-                <Link to="/verifier/users" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>
-                  Verify User
-                </Link>
-                <Link to="/verifier/lands" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>
-                  Verify Land
-                </Link>
-                <Link to="/verifier/transfers" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>
-                  Transfer Ownership
-                </Link>
+                <Link to="/verifier-dashboard" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>Dashboard</Link>
+                <Link to="/verifier/users" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>Verify User</Link>
+                <Link to="/verifier/lands" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>Verify Land</Link>
+                <Link to="/verifier/transfers" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>Transfer Ownership</Link>
               </>
-            ) : !isOwnerDashboard && !isBuyerDashboard ? (
+            ) : !isOwnerDashboard && !isBuyerDashboard && !isVerifierPage ? (
               <>
-                <Link to="/" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>
-                  HOME
-                </Link>
-                <Link to="/about-us" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>
-                  ABOUT US
-                </Link>
-                <Link to="/faq" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>
-                  FAQ
-                </Link>
-                <Link to="/contact-us" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>
-                  CONTACT US
-                </Link>
+                <Link to="/" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>HOME</Link>
+                <Link to="/about-us" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>ABOUT US</Link>
+                <Link to="/faq" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>FAQ</Link>
+                <Link to="/contact-us" className={`${linkClasses} transition-colors hidden md:inline-block font-medium`}>CONTACT US</Link>
+                {!isLoggedIn && (
+                  <Link 
+                    to="/auth" 
+                    className="px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md transition-colors hover:bg-blue-700"
+                  >
+                    Login
+                  </Link>
+                )}
               </>
             ) : null}
           </nav>
@@ -111,7 +116,7 @@ const Header = () => {
           <div className="flex items-center space-x-2">
             {isConnected ? (
               <div className="px-3 py-1 text-green-600 font-semibold rounded-md border border-green-300 text-sm">
-                {truncateAddress(accounts[0])}
+                {truncateAddress(address)}
               </div>
             ) : (
               <button
@@ -136,9 +141,7 @@ const Header = () => {
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z" /></svg>
                 <span className="hidden sm:inline">Dashboard</span>
               </Link>
               <Link 
@@ -149,9 +152,7 @@ const Header = () => {
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" /></svg>
                 <span className="hidden sm:inline">Add Land</span>
               </Link>
               <Link 
@@ -162,9 +163,7 @@ const Header = () => {
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" /></svg>
                 <span className="hidden sm:inline">My Lands</span>
               </Link>
               <Link 
@@ -175,10 +174,7 @@ const Header = () => {
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M2 5a2 2 0 012-2h7a2 2 0 012 2v4a2 2 0 01-2 2H9l-3 3v-3H4a2 2 0 01-2-2V5z" />
-                  <path d="M15 7v2a4 4 0 01-4 4H9.83l-1.553 1.553A.809.809 0 016 16.484V14H4a2 2 0 00-2 2v2a2 2 0 002 2h14a2 2 0 002-2v-2a2 2 0 00-2-2h-2z" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M2 5a2 2 0 012-2h7a2 2 0 012 2v4a2 2 0 01-2 2H9l-3 3v-3H4a2 2 0 01-2-2V5z" /><path d="M15 7v2a4 4 0 01-4 4H9.83l-1.553 1.553A.809.809 0 016 16.484V14H4a2 2 0 00-2 2v2a2 2 0 002 2h14a2 2 0 002-2v-2a2 2 0 00-2-2h-2z" /></svg>
                 <span className="hidden sm:inline">Received</span>
               </Link>
               <Link 
@@ -189,19 +185,8 @@ const Header = () => {
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
-                </svg>
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg>
                 <span className="hidden sm:inline">Sent</span>
-              </Link>
-              <Link 
-                to="/" 
-                className="flex items-center space-x-2 px-4 py-2 rounded-lg text-red-600 hover:bg-red-100 transition-colors"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z" clipRule="evenodd" />
-                </svg>
-                <span className="hidden sm:inline">Logout</span>
               </Link>
             </div>
           </nav>
@@ -221,15 +206,6 @@ const Header = () => {
                   <span className="hidden sm:inline">{item.name}</span>
                 </Link>
               ))}
-              <Link 
-                to="/" 
-                className="flex items-center space-x-2 px-4 py-2 rounded-lg text-red-600 hover:bg-red-100 transition-colors"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z" clipRule="evenodd" />
-                </svg>
-                <span className="hidden sm:inline">Logout</span>
-              </Link>
             </div>
           </nav>
         )}
